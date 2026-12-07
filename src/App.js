@@ -1,20 +1,23 @@
-import { useState, useRef } from "react";
-import Logo from "./Logo";
-import imageCompression from "browser-image-compression";
+import { useRef, useState } from 'react';
+import Logo from './Logo';
+import imageCompression from 'browser-image-compression';
 
 const params = {
-  width: "720",
-  height: "1280",
-  format: "image/jpeg",
+  width: '720',
+  height: '1280',
+  format: 'image/jpeg',
 };
+
+const field =
+  'w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft';
+const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-subtle';
 
 export default function App() {
   const [resizedImages, setResizedImages] = useState([]);
   const [sizes, setSizes] = useState(params);
   const [isLoading, setIsLoading] = useState(false);
-  const [animate, setAnimate] = useState(false);
+  const [error, setError] = useState(null);
   const containerRef = useRef(null);
-  const childRef = useRef(null);
 
   const handleSizesChange = (e) => {
     const { name, value } = e.target;
@@ -23,145 +26,166 @@ export default function App() {
 
   const handleFilesChange = async (event) => {
     const files = Array.from(event.target.files);
+    if (files.length === 0) return;
     setIsLoading(true);
+    setError(null);
     try {
-      const resizedImages = await Promise.all(
+      const converted = await Promise.all(
         files.map(async (file, index) => {
           const options = {
             maxWidthOrHeight: Math.max(sizes.width || 1290, sizes.height || 1920),
             initialQuality: 1,
-            fileType: sizes.format || "image/jpeg",
+            fileType: sizes.format || 'image/jpeg',
           };
 
           const compressedFile = await imageCompression(file, options);
           const imageUrl = URL.createObjectURL(compressedFile);
 
-        // Force the file extension to be .jpg if the format is JPEG
-        const extension = options.fileType === "image/jpeg" ? "jpg" : options.fileType.split("/")[1];
+          // Расширение принудительно .jpg для JPEG: иначе файл уезжает к
+          // человеку с расширением исходника и не открывается там, куда его
+          // грузят.
+          const extension =
+            options.fileType === 'image/jpeg'
+              ? 'jpg'
+              : options.fileType.split('/')[1];
 
           return {
             imageUrl,
-            id: index,
-            name: file.name.replace(/\.[^/.]+$/, "") + "." + extension,
+            id: `${Date.now()}-${index}`,
+            name: file.name.replace(/\.[^/.]+$/, '') + '.' + extension,
+            size: compressedFile.size,
           };
         })
       );
 
-      setResizedImages((prevImages) => [...prevImages, ...resizedImages]);
-      setAnimate(true);
-    } catch (error) {
-      console.error("Error resizing images:", error);
+      setResizedImages((prev) => [...prev, ...converted]);
+    } catch (e) {
+      // Молчаливый провал оставлял человека с пустым экраном и без подсказки,
+      // что делать дальше.
+      console.error('Error resizing images:', e);
+      setError('Could not convert these files. Try other images.');
     }
     setIsLoading(false);
   };
 
   return (
-    <>
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-l from-blue-300 to-purple-600">
-        <Logo />
-        <div
-          className="bg-white overflow-auto m-1 md:m-5 px-1 py-1 rounded-lg shadow-lg h-[90%] w-[90%] md:w-[70%]"
-          ref={containerRef}
-          style={{
-            transition: "height 0.5s ease-in-out",
-            overflow: "hidden",
-            height: resizedImages.length ? "auto" : "200px",
-          }}
-        >
-          <form className="flex flex-wrap gap-10">
+    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-4 py-8">
+      <Logo />
+
+      <section className="card p-4 sm:p-6" ref={containerRef}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="sm:col-span-2 lg:col-span-1">
+            <span className={label}>Images</span>
             <input
               type="file"
               accept="image/*"
               name="images"
               onChange={handleFilesChange}
-              className="mb-4 p-2 border border-gray-300 rounded-lg"
               multiple
+              className="w-full cursor-pointer rounded-control border border-line bg-surface px-3 py-[7px] text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-sm file:text-white hover:file:bg-accent-hover"
             />
-            <div className="flex justify-center items-baseline">
-              <label htmlFor="width" className="mr-5">
-                Width
-              </label>
-              <input
-                type="number"
-                name="width"
-                value={sizes.width}
-                onChange={handleSizesChange}
-                className="mb-4 p-2 border border-gray-300 rounded-lg"
-              />
-            </div>
-            <div className="flex justify-center items-baseline">
-              <label htmlFor="height" className="mr-5">
-                Height
-              </label>
-              <input
-                type="number"
-                name="height"
-                value={sizes.height}
-                onChange={handleSizesChange}
-                className="mb-4 p-2 border border-gray-300 rounded-lg"
-              />
-            </div>
-            <div className="flex justify-center items-baseline">
-              <label htmlFor="format" className="mr-5">
-                Format
-              </label>
-              <select
-                name="format"
-                value={sizes.format}
-                onChange={handleSizesChange}
-                className="mb-4 p-2 border border-gray-300 rounded-lg"
-              >
-                <option value="image/jpeg">JPG</option>
-                <option value="image/png">PNG</option>
-                <option value="image/webp">WEBP</option>
-              </select>
-            </div>
-            {isLoading && <Loader />}
-          </form>
-          <div className="flex flex-wrap gap-5" ref={childRef}>
-            {resizedImages.length > 0 &&
-              resizedImages.map((image) => (
-                <div
-                  key={image.id}
-                  style={{
-                    maxWidth: "300px",
-                    transition: "all 0.5s ease-in-out",
-                    transform: animate ? "scale(1)" : "scale(0)",
-                  }}
-                  className={animate ? "wrapper borderAnimated" : ""}
-                >
-                  <span className="flex flex-col h-[100%]">
-                    <img
-                      src={image.imageUrl}
-                      alt={image.name}
-                      data-id={image.id}
-                      data-name={image.name}
-                      className="w-full h-full object-cover"
-                    />
-                    <a
-                      href={image.imageUrl}
-                      download={image.name}
-                      className="block text-center bg-gradient-to-r from-gray-900 via-gray-900 to-white text-white px-4 py-2 hover:bg-gray-900 hover:underline"
-                    >
-                      Download Resized Image
-                    </a>
-
-                    <button
-                      className="block text-center bg-gradient-to-r from-gray-900 via-gray-900 to-white text-white px-4 py-2 hover:bg-gray-900 hover:underline"
-                      onClick={() => window.open("https://pixlr.com/e", "_blank")}
-                    >
-                      Open Pixlr Editor
-                    </button>
-                  </span>
-                </div>
-              ))}
+          </div>
+          <div>
+            <label className={label} htmlFor="width">
+              Width
+            </label>
+            <input
+              id="width"
+              type="number"
+              name="width"
+              value={sizes.width}
+              onChange={handleSizesChange}
+              className={field}
+            />
+          </div>
+          <div>
+            <label className={label} htmlFor="height">
+              Height
+            </label>
+            <input
+              id="height"
+              type="number"
+              name="height"
+              value={sizes.height}
+              onChange={handleSizesChange}
+              className={field}
+            />
+          </div>
+          <div>
+            <label className={label} htmlFor="format">
+              Format
+            </label>
+            <select
+              id="format"
+              name="format"
+              value={sizes.format}
+              onChange={handleSizesChange}
+              className={field}
+            >
+              <option value="image/jpeg">JPG</option>
+              <option value="image/png">PNG</option>
+              <option value="image/webp">WEBP</option>
+            </select>
           </div>
         </div>
-      </div>
-    </>
-  );
-}
 
-function Loader() {
-  return <span className="loader"></span>;
+        <div className="mt-4 flex items-center gap-3">
+          {isLoading && (
+            <>
+              <span className="loader" aria-hidden />
+              <span className="text-sm text-muted">Converting…</span>
+            </>
+          )}
+          {!isLoading && resizedImages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setResizedImages([])}
+              className="rounded-control border border-line bg-surface px-3 py-1.5 text-xs text-muted hover:border-accent-border hover:text-ink"
+            >
+              Clear all
+            </button>
+          )}
+          {error && <span className="text-sm text-danger">{error}</span>}
+        </div>
+      </section>
+
+      {resizedImages.length > 0 && (
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {resizedImages.map((image) => (
+            <figure key={image.id} className="card overflow-hidden">
+              <img
+                src={image.imageUrl}
+                alt={image.name}
+                className="h-56 w-full bg-sunken object-cover"
+              />
+              <figcaption className="flex flex-col gap-2 p-3">
+                <span className="truncate text-sm font-medium text-ink">
+                  {image.name}
+                </span>
+                <span className="text-xs text-subtle">
+                  {(image.size / 1024 / 1024).toFixed(2)} MB
+                </span>
+                <div className="flex gap-2">
+                  <a
+                    href={image.imageUrl}
+                    download={image.name}
+                    className="flex-1 rounded-control bg-accent px-3 py-2 text-center text-sm font-medium text-white hover:bg-accent-hover"
+                  >
+                    Download
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => window.open('https://pixlr.com/e', '_blank')}
+                    className="rounded-control border border-line bg-surface px-3 py-2 text-sm text-muted hover:border-accent-border hover:text-ink"
+                  >
+                    Editor
+                  </button>
+                </div>
+              </figcaption>
+            </figure>
+          ))}
+        </section>
+      )}
+    </main>
+  );
 }
